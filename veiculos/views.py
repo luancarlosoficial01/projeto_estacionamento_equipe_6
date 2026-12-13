@@ -40,11 +40,25 @@ class VeiculoViewSet(viewsets.ModelViewSet):
         agora = timezone.now()
         veiculo.hora_saida = agora
 
+        # Entrega 2: o valor agora vem da tarifa do veículo
+        tarifa = veiculo.tarifa
         duracao_segundos = (agora - veiculo.hora_entrada).total_seconds()
-        horas_iniciadas = max(1, math.ceil(duracao_segundos / 3600))
+        minutos = duracao_segundos / 60
 
-        veiculo.valor_pago = Decimal(horas_iniciadas) * Decimal('5.00')
+        if veiculo.cliente and veiculo.cliente.mensalista:
+            veiculo.valor_pago = Decimal('0.00')          # mensalista não paga
+        elif minutos <= tarifa.tolerancia_min:
+            veiculo.valor_pago = Decimal('0.00')          # saiu dentro da tolerância
+        else:
+            horas_iniciadas = max(1, math.ceil(duracao_segundos / 3600))
+            veiculo.valor_pago = Decimal(horas_iniciadas) * tarifa.valor_hora
+
         veiculo.save()
+
+        # Entrega 2: a vaga fica livre de novo
+        if veiculo.vaga:
+            veiculo.vaga.ocupada = False
+            veiculo.vaga.save()
 
         serializer = self.get_serializer(veiculo)
         return Response(serializer.data, status=status.HTTP_200_OK)
