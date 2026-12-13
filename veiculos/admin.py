@@ -30,5 +30,11 @@ class ClienteAdmin(admin.ModelAdmin):
 
     search_fields = ('nome', 'cpf', 'telefone')
 
-    
+@admin.register(Tarifa)
+class TarifaAdmin(admin.ModelAdmin):
+    list_display = ('id','tipo_veiculo', 'valor_hora', 'tolerancia_min', 'ativa')
+
+    list_filter = ( 'tipo_veiculo', 'ativa' )
+
+    search_fields = ( 'tipo_veiculo')    
 
