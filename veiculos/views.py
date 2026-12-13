@@ -1,5 +1,6 @@
 import math
 from decimal import Decimal
+from django.db.models import ProtectedError
 from django.utils import timezone
 from rest_framework import viewsets, status
 from rest_framework.decorators import action, api_view
@@ -26,6 +27,32 @@ class VeiculoViewSet(viewsets.ModelViewSet):
                 queryset = queryset.filter(hora_saida__isnull=False)
 
         return queryset
+
+    # Entrega 2: ao entrar, a vaga escolhida passa a ficar ocupada
+    def perform_create(self, serializer):
+        veiculo = serializer.save()
+        if veiculo.vaga:
+            veiculo.vaga.ocupada = True
+            veiculo.vaga.save()
+
+    # Entrega 2: se trocar de vaga, libera a antiga e ocupa a nova
+    def perform_update(self, serializer):
+        vaga_antiga = serializer.instance.vaga
+        veiculo = serializer.save()
+        if veiculo.hora_saida is None and veiculo.vaga != vaga_antiga:
+            if vaga_antiga:
+                vaga_antiga.ocupada = False
+                vaga_antiga.save()
+            if veiculo.vaga:
+                veiculo.vaga.ocupada = True
+                veiculo.vaga.save()
+
+    # Entrega 2: se apagar um veículo que ainda está no pátio, libera a vaga
+    def perform_destroy(self, instance):
+        if instance.hora_saida is None and instance.vaga:
+            instance.vaga.ocupada = False
+            instance.vaga.save()
+        instance.delete()
 
     @action(detail=True, methods=['post'])
     def saida(self, request, pk=None):
@@ -64,10 +91,19 @@ class VeiculoViewSet(viewsets.ModelViewSet):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 
-# Entrega 2: CRUD das novas tabelas
 class VagaViewSet(viewsets.ModelViewSet):
-    queryset = Vaga.objects.all()
     serializer_class = VagaSerializer
+
+    # Filtro: ?ocupada=false mostra só as vagas livres
+    def get_queryset(self):
+        queryset = Vaga.objects.all()
+        ocupada = self.request.query_params.get('ocupada')
+        if ocupada is not None:
+            if ocupada.lower() == 'true':
+                queryset = queryset.filter(ocupada=True)
+            elif ocupada.lower() == 'false':
+                queryset = queryset.filter(ocupada=False)
+        return queryset
 
 
 class ClienteViewSet(viewsets.ModelViewSet):
@@ -78,6 +114,16 @@ class ClienteViewSet(viewsets.ModelViewSet):
 class TarifaViewSet(viewsets.ModelViewSet):
     queryset = Tarifa.objects.all()
     serializer_class = TarifaSerializer
+
+    # Tarifa usa PROTECT: não pode apagar se algum veículo usa ela
+    def destroy(self, request, *args, **kwargs):
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            return Response(
+                {"erro": "Esta tarifa está sendo usada por veículos e não pode ser apagada. Desative ela (ativa=false)."},
+                status=status.HTTP_409_CONFLICT
+            )
 
 
 @api_view(['GET'])
