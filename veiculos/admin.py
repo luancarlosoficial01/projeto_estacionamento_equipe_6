@@ -21,3 +21,14 @@ class VagaAdmin(admin.ModelAdmin):
     list_filter = ('tipo', 'ocupada')
 
     search_fields = ('numero', 'setor')
+
+@admin.register(Cliente)
+class ClienteAdmin(admin.ModelAdmin):
+    list_display = ('id', 'nome', 'cpf', 'telefone', 'mensalista')
+
+    list_filter = ( 'mensalista')
+
+    search_fields = ('nome', 'cpf', 'telefone')
+
+    
+
