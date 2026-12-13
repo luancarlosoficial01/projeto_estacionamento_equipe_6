@@ -11,3 +11,5 @@ class VeiculoAdmin(admin.ModelAdmin):
     list_filter = ('tipo', 'hora_saida','tarifa')
 
     search_fields = ('placa', 'modelo', ' cliente__nome', 'vaga__numero')
+
+    list_select_related = ('vaga', 'cliente', 'tarifa')
