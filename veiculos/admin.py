@@ -13,3 +13,11 @@ class VeiculoAdmin(admin.ModelAdmin):
     search_fields = ('placa', 'modelo', ' cliente__nome', 'vaga__numero')
 
     list_select_related = ('vaga', 'cliente', 'tarifa')
+
+@admin.register(Vaga)
+class VagaAdmin(admin.ModelAdmin):
+    list_display = ('id', 'numero', 'setor', 'tipo', 'ocupada')
+
+    list_filter = ('tipo', 'ocupada')
+
+    search_fields = ('numero', 'setor')
