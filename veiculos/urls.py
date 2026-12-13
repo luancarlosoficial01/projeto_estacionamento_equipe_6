@@ -12,3 +12,4 @@ urlpatterns = [
     path('veiculos/resumo/', resumo_estacionamento, name='veiculos-resumo'),
     path('', include(router.urls)),
 ]
+
