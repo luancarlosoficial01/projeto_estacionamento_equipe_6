@@ -96,5 +96,10 @@ class Veiculo(models.Model):
         verbose_name_plural = 'Veiculos'
 
     def __str__(self):
-        status = "No patio" if self.hora_saida is None else f"Saiu (R$ {self.valor_pago})"
+        status = (
+            "No patio"
+              if self.hora_saida is None
+              else f"Saiu (R$ {self.valor_pago})"
+        )
+        
         return f"{self.placa} - {self.modelo} ({status})"
