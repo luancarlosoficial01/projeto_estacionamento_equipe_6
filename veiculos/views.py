@@ -1,21 +1,19 @@
-from django.shortcuts import render
-
-# Create your views here.
 import math
 from decimal import Decimal
 from django.utils import timezone
 from rest_framework import viewsets, status
 from rest_framework.decorators import action, api_view
 from rest_framework.response import Response
-from .models import Veiculo
-from .serializers import VeiculoSerializer
+from .models import Veiculo, Vaga, Cliente, Tarifa
+from .serializers import VeiculoSerializer, VagaSerializer, ClienteSerializer, TarifaSerializer
+
 
 class VeiculoViewSet(viewsets.ModelViewSet):
     serializer_class = VeiculoSerializer
 
     def get_queryset(self):
         queryset = Veiculo.objects.all()
-        
+
         tipo = self.request.query_params.get('tipo')
         if tipo:
             queryset = queryset.filter(tipo__iexact=tipo)
@@ -44,12 +42,28 @@ class VeiculoViewSet(viewsets.ModelViewSet):
 
         duracao_segundos = (agora - veiculo.hora_entrada).total_seconds()
         horas_iniciadas = max(1, math.ceil(duracao_segundos / 3600))
-        
+
         veiculo.valor_pago = Decimal(horas_iniciadas) * Decimal('5.00')
         veiculo.save()
 
         serializer = self.get_serializer(veiculo)
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+# Entrega 2: CRUD das novas tabelas
+class VagaViewSet(viewsets.ModelViewSet):
+    queryset = Vaga.objects.all()
+    serializer_class = VagaSerializer
+
+
+class ClienteViewSet(viewsets.ModelViewSet):
+    queryset = Cliente.objects.all()
+    serializer_class = ClienteSerializer
+
+
+class TarifaViewSet(viewsets.ModelViewSet):
+    queryset = Tarifa.objects.all()
+    serializer_class = TarifaSerializer
 
 
 @api_view(['GET'])
