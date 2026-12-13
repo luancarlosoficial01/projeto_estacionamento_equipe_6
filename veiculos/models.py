@@ -34,6 +34,29 @@ class Cliente(models.Model):
     def __str__(self):
         return self.nome
 
+class Tarifa(models.Model):
+    TIPOS_VEICULO = [
+        ('carro', 'Carro'),
+        ('moto', 'Moto'),
+        ('caminhonete', 'Caminhonete'),
+    ]
+
+    tipo_veiculo = models.CharField( max_length=15, 
+        choices=TIPOS_VEICULO, unique=True
+    )
+
+    valor_hora = models.DecimalField(max_digits=6, decimal_places=2)
+
+    tolerancia_min = models.PositiveIntegerField()
+    ativa = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['tipo_veiculo']
+        verbose_name = 'Tarifa'
+        verbose_name_plural = 'Tarifas'
+
+    def __str__(self):
+        return f"{self.get_tipo_veiculo_display()} - R$ {self.valor_hora}"
 
 class Veiculo(models.Model):
     TIPOS_VEICULO = [
