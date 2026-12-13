@@ -36,5 +36,4 @@ class TarifaAdmin(admin.ModelAdmin):
 
     list_filter = ( 'tipo_veiculo', 'ativa' )
 
-    search_fields = ( 'tipo_veiculo')    
-
+    search_fields = ( 'tipo_veiculo')
