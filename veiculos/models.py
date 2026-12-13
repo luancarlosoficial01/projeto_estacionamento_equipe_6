@@ -20,6 +20,21 @@ class Vaga(models.Model):
     def __str__(self):
         return f"Vaga {self.numero} - {self.setor}"
 
+class Cliente(models.Model):
+    nome = models.CharField(max_length=120)
+    cpf = models.CharField(max_length=11, unique=True)
+    telefone = models.CharField(max_length=15)
+    mensalista = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ['nome']
+        verbose_name = 'Cliente'
+        verbose_name_plural = 'Clientes'
+
+    def __str__(self):
+        return self.nome
+
+
 class Veiculo(models.Model):
     TIPOS_VEICULO = [
         ('carro', 'Carro'),
