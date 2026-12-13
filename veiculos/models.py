@@ -1,5 +1,25 @@
 from django.db import models
 
+class Vaga(models.Model):
+    TIPOS_VAGA = [
+        ('comum', 'Comum'),
+        ('coberta', 'Coberta'),
+        ('preferencial', 'Preferencial'),
+    ]
+
+    numero = models.CharField(max_length=10, unique=True)
+    setor = models.CharField(max_length=20)
+    tipo = models.CharField(max_length=15, choices=TIPOS_VAGA)
+    ocupada = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ['numero']
+        verbose_name = 'Vaga'
+        verbose_name_plural = 'Vagas'
+
+    def __str__(self):
+        return f"Vaga {self.numero} - {self.setor}"
+
 class Veiculo(models.Model):
     TIPOS_VEICULO = [
         ('carro', 'Carro'),
