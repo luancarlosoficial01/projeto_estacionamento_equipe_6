@@ -66,12 +66,29 @@ class Veiculo(models.Model):
     ]
 
     placa = models.CharField(max_length=8)
+
     modelo = models.CharField(max_length=100)
+
     cor = models.CharField(max_length=30)
+
     tipo = models.CharField(max_length=15, choices=TIPOS_VEICULO, default='carro')
+
     hora_entrada = models.DateTimeField(auto_now_add=True)
+
     hora_saida = models.DateTimeField(null=True, blank=True)
+
     valor_pago = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+
+    vaga = models.ForeignKey(
+        Vaga,on_delete=models.SET_NULL, null=True, blank=True, related_name='veiculos')
+
+    cliente = models.ForeignKey(
+        Cliente, on_delete=models.SET_NULL, null=True, blank=True, related_name='veiculos')
+
+    tarifa = models.ForeignKey(
+        Tarifa, on_delete=models.PROTECT, related_name='veiculos')
+
+
 
     class Meta:
         ordering = ['-hora_entrada']
