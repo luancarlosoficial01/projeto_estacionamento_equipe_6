@@ -109,6 +109,63 @@ Siga os passos abaixo no terminal para executar a aplicação localmente (certif
 
 ---
 
+## Modelagem do Banco de Dados
+
+### Diagrama ER
+
+```mermaid
+erDiagram
+    VAGA |o--o{ VEICULO : "recebe"
+    CLIENTE |o--o{ VEICULO : "possui"
+    TARIFA ||--o{ VEICULO : "define o preço"
+
+    VAGA {
+        int id PK
+        string numero UK
+        string setor
+        string tipo "comum, coberta, preferencial"
+        boolean ocupada
+    }
+    CLIENTE {
+        int id PK
+        string nome
+        string cpf UK "11 dígitos"
+        string telefone
+        boolean mensalista
+    }
+    TARIFA {
+        int id PK
+        string tipo_veiculo UK "carro, moto, caminhonete"
+        decimal valor_hora
+        int tolerancia_min
+        boolean ativa
+    }
+    VEICULO {
+        int id PK
+        string placa
+        string modelo
+        string cor
+        string tipo
+        int vaga_id FK "pode ser nulo"
+        int cliente_id FK "pode ser nulo"
+        int tarifa_id FK "obrigatório"
+        datetime hora_entrada
+        datetime hora_saida
+        decimal valor_pago
+    }
+```
+
+### Entidades e Relacionamentos
+
+| Entidade | Campos principais | Relacionamento | on_delete | Motivo |
+| :--- | :--- | :--- | :--- | :--- |
+| **Vaga** | `numero` (único), `setor`, `tipo` (comum/coberta/preferencial), `ocupada` | 1 vaga → N veículos (`related_name='veiculos'`) | `SET_NULL` | Se uma vaga for removida (ex.: reforma), o histórico dos veículos continua salvo, só fica sem vaga. |
+| **Cliente** | `nome`, `cpf` (único, 11 dígitos), `telefone`, `mensalista` | 1 cliente → N veículos (`related_name='veiculos'`) | `SET_NULL` | Apagar um cliente não pode apagar entradas e valores já pagos. Veículo avulso também pode não ter cliente. |
+| **Tarifa** | `tipo_veiculo` (único), `valor_hora`, `tolerancia_min`, `ativa` | 1 tarifa → N veículos (`related_name='veiculos'`) | `PROTECT` | O `valor_pago` foi calculado com a tarifa. Apagar quebraria o histórico, então a API responde `409 Conflict`. Para parar de usar, coloque `ativa=false`. |
+| **Veiculo** | `placa`, `modelo`, `cor`, `tipo`, `hora_entrada`, `hora_saida`, `valor_pago` | Tem FK para `vaga` (opcional), `cliente` (opcional) e `tarifa` (obrigatória) | — | Entidade principal. Registra a entrada e a saída do pátio. |
+
+> **Por que não usamos `CASCADE`?** Porque apagar uma vaga, um cliente ou uma tarifa apagaria junto os registros de veículos e o faturamento do estacionamento.
+
 ## Tabela de Endpoints
 
 | Verbo | Rota | Descrição | Status de Sucesso / Erro |
@@ -345,6 +402,86 @@ Sem conteúdo retornado no corpo da resposta.
 ```
 
 ---
+
+### 10. Cadastrar Vaga (`POST /api/vagas/`)
+
+**Requisição:**
+```json
+{
+    "numero": "A01",
+    "setor": "Térreo",
+    "tipo": "coberta",
+    "ocupada": false
+}
+```
+
+**Resposta (`201 Created`):**
+```json
+{
+    "id": 1,
+    "numero": "A01",
+    "setor": "Térreo",
+    "tipo": "coberta",
+    "ocupada": false
+}
+```
+
+---
+
+### 11. Cadastrar Cliente (`POST /api/clientes/`)
+
+**Requisição:**
+```json
+{
+    "nome": "Maria Souza",
+    "cpf": "12345678901",
+    "telefone": "98999998888",
+    "mensalista": true
+}
+```
+
+**Resposta (`201 Created`):**
+```json
+{
+    "id": 1,
+    "nome": "Maria Souza",
+    "cpf": "12345678901",
+    "telefone": "98999998888",
+    "mensalista": true
+}
+```
+
+**Resposta com CPF inválido (`400 Bad Request`):**
+```json
+{
+    "cpf": ["O CPF deve conter exatamente 11 dígitos numéricos."]
+}
+```
+
+---
+
+### 12. Cadastrar Tarifa (`POST /api/tarifas/`)
+
+**Requisição:**
+```json
+{
+    "tipo_veiculo": "carro",
+    "valor_hora": "10.00",
+    "tolerancia_min": 15,
+    "ativa": true
+}
+```
+
+**Resposta (`201 Created`):**
+```json
+{
+    "id": 1,
+    "tipo_veiculo": "carro",
+    "valor_hora": "10.00",
+    "tolerancia_min": 15,
+    "ativa": true
+}
+```
 
 ## Evidências de Testes
 
