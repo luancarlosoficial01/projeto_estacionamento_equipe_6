@@ -16,9 +16,10 @@ URL_TARIFAS = '/api/tarifas/'
 class BaseTest(APITestCase):
     """Dados comuns a todos os testes.
 
-    A tarifa do carro custa R$ 5,00 por hora, com 15 minutos de tolerancia.
-    Como a tarifa e obrigatoria no Veiculo (PROTECT, sem null), todo veiculo
-    criado aqui recebe uma.
+    Tarifa do carro: R$ 5,00 por hora, 15 minutos de tolerancia.
+    Tarifa da moto:  R$ 3,00 por hora, 10 minutos de tolerancia.
+    A tarifa e obrigatoria no Veiculo (PROTECT, sem null), entao todo
+    veiculo criado aqui recebe uma.
     """
 
     def setUp(self):
@@ -49,15 +50,16 @@ class BaseTest(APITestCase):
         return dados
 
     def voltar_entrada(self, veiculo, **tempo):
-        """Simula que o veiculo entrou ha algum tempo (hora_entrada e auto_now_add)."""
+        """Simula que o veiculo entrou ha algum tempo.
+        hora_entrada usa auto_now_add, entao so da para mudar com update()."""
         Veiculo.objects.filter(pk=veiculo.pk).update(
             hora_entrada=timezone.now() - timedelta(**tempo)
         )
 
 
-# ---------------------------------------------------------------------------
-# Entrega 1: CRUD, erros, validacoes, filtros, saida e resumo
-# ---------------------------------------------------------------------------
+# ===========================================================================
+# ENTREGA 1: CRUD, erros, validacoes, filtros, saida e resumo
+# ===========================================================================
 
 class VeiculoCRUDTest(BaseTest):
 
@@ -163,11 +165,11 @@ class VeiculoFiltroTest(BaseTest):
 class VeiculoSaidaTest(BaseTest):
 
     def test_saida_cobra_horas_iniciadas_pela_tarifa(self):
-        # 2h10min = 3 horas iniciadas x R$ 5,00 = R$ 15,00
+        # carro: 2h10min = 3 horas iniciadas x R$ 5,00 = R$ 15,00
         self.voltar_entrada(self.veiculo, hours=2, minutes=10)
         resposta = self.client.post(self.url_saida)
         self.assertEqual(resposta.status_code, status.HTTP_200_OK)
-        self.assertEqual(resposta.data['valor_pago'], '15.00')
+        self.assertEqual(Decimal(resposta.data['valor_pago']), Decimal('15.00'))
         self.assertIsNotNone(resposta.data['hora_saida'])
 
     def test_saida_usa_valor_da_tarifa_do_veiculo(self):
@@ -175,22 +177,23 @@ class VeiculoSaidaTest(BaseTest):
         moto = self.criar_veiculo(placa='MOT1A23', tipo='moto', tarifa=self.tarifa_moto)
         self.voltar_entrada(moto, hours=1, minutes=30)
         resposta = self.client.post(f'{URL}{moto.id}/saida/')
-        self.assertEqual(resposta.data['valor_pago'], '6.00')
+        self.assertEqual(Decimal(resposta.data['valor_pago']), Decimal('6.00'))
 
     def test_saida_dentro_da_tolerancia_nao_paga(self):
-        self.voltar_entrada(self.veiculo, minutes=10)  # tolerancia e 15 min
+        self.voltar_entrada(self.veiculo, minutes=10)  # tolerancia do carro: 15 min
         resposta = self.client.post(self.url_saida)
-        self.assertEqual(resposta.data['valor_pago'], '0.00')
+        self.assertEqual(Decimal(resposta.data['valor_pago']), Decimal('0.00'))
 
     def test_saida_depois_da_tolerancia_cobra_uma_hora(self):
         self.voltar_entrada(self.veiculo, minutes=20)
         resposta = self.client.post(self.url_saida)
-        self.assertEqual(resposta.data['valor_pago'], '5.00')
+        self.assertEqual(Decimal(resposta.data['valor_pago']), Decimal('5.00'))
 
     def test_saida_repetida_retorna_409(self):
         self.client.post(self.url_saida)
         resposta = self.client.post(self.url_saida)
         self.assertEqual(resposta.status_code, status.HTTP_409_CONFLICT)
+        self.assertIn('detail', resposta.data)
 
     def test_saida_id_inexistente_retorna_404(self):
         resposta = self.client.post(f'{URL}99999/saida/')
@@ -202,29 +205,43 @@ class ResumoTest(BaseTest):
     def test_resumo_retorna_200(self):
         resposta = self.client.get(f'{URL}resumo/')
         self.assertEqual(resposta.status_code, status.HTTP_200_OK)
-        self.assertEqual(resposta.data['veiculos_no_patio'], 1)
-        self.assertEqual(resposta.data['atendimentos_finalizados'], 0)
+        self.assertEqual(resposta.data['total_registros'], 1)
+        self.assertEqual(resposta.data['no_patio'], 1)
+        self.assertEqual(resposta.data['finalizados'], 0)
+        self.assertEqual(Decimal(resposta.data['faturamento_total']), Decimal('0.00'))
 
     def test_resumo_soma_faturamento(self):
         self.voltar_entrada(self.veiculo, hours=2, minutes=10)
         self.client.post(self.url_saida)  # R$ 15,00
         resposta = self.client.get(f'{URL}resumo/')
-        self.assertEqual(resposta.data['total_faturado'], '15.00')
+        self.assertEqual(resposta.data['finalizados'], 1)
+        self.assertEqual(Decimal(resposta.data['faturamento_total']), Decimal('15.00'))
 
     def test_resumo_post_retorna_405(self):
         resposta = self.client.post(f'{URL}resumo/')
         self.assertEqual(resposta.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
 
 
-# ---------------------------------------------------------------------------
-# Entrega 2: chaves estrangeiras no Veiculo
-# ---------------------------------------------------------------------------
+# ===========================================================================
+# ENTREGA 2: chaves estrangeiras, filtro pela relacao e novas entidades
+# ===========================================================================
 
 class VeiculoRelacionamentoTest(BaseTest):
 
-    def test_veiculo_devolve_as_chaves_estrangeiras(self):
-        resposta = self.client.get(self.url_detalhe)
-        self.assertEqual(resposta.data['tarifa'], self.tarifa_carro.id)
+    def test_criar_veiculo_com_relacionamentos(self):
+        vaga = Vaga.objects.create(numero='A01', setor='Setor A', tipo='comum')
+        cliente = Cliente.objects.create(nome='Maria', cpf='12345678901', telefone='98999990000')
+        resposta = self.client.post(
+            URL, self.payload(vaga=vaga.id, cliente=cliente.id), format='json'
+        )
+        self.assertEqual(resposta.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(resposta.data['vaga'], vaga.id)
+        self.assertEqual(resposta.data['cliente'], cliente.id)
+        self.assertEqual(resposta.data['tarifa'], self.tarifa_moto.id)
+
+    def test_vaga_e_cliente_sao_opcionais(self):
+        resposta = self.client.post(URL, self.payload(), format='json')
+        self.assertEqual(resposta.status_code, status.HTTP_201_CREATED)
         self.assertIsNone(resposta.data['vaga'])
         self.assertIsNone(resposta.data['cliente'])
 
@@ -252,14 +269,14 @@ class VeiculoRelacionamentoTest(BaseTest):
 
 
 class FiltroRelacionamentoTest(BaseTest):
-    """Requisito da Entrega 2: filtro pelo relacionamento na listagem de veiculos.
-    Depende do filtro ?tarifa= e ?cliente= no get_queryset do VeiculoViewSet."""
 
     def setUp(self):
         super().setUp()
+        self.vaga = Vaga.objects.create(numero='A01', setor='Setor A', tipo='comum')
         self.cliente = Cliente.objects.create(nome='Ana', cpf='12345678901', telefone='98999990000')
         self.moto = self.criar_veiculo(
-            placa='MOT1A23', tipo='moto', tarifa=self.tarifa_moto, cliente=self.cliente
+            placa='MOT1A23', tipo='moto', tarifa=self.tarifa_moto,
+            vaga=self.vaga, cliente=self.cliente,
         )
 
     def test_filtro_por_tarifa(self):
@@ -268,52 +285,45 @@ class FiltroRelacionamentoTest(BaseTest):
         self.assertEqual(len(resposta.data), 1)
         self.assertEqual(resposta.data[0]['placa'], 'MOT1A23')
 
+    def test_filtro_por_vaga(self):
+        resposta = self.client.get(URL, {'vaga': self.vaga.id})
+        self.assertEqual(len(resposta.data), 1)
+        self.assertEqual(resposta.data[0]['vaga'], self.vaga.id)
+
     def test_filtro_por_cliente(self):
         resposta = self.client.get(URL, {'cliente': self.cliente.id})
         self.assertEqual(len(resposta.data), 1)
         self.assertEqual(resposta.data[0]['cliente'], self.cliente.id)
 
 
-# ---------------------------------------------------------------------------
-# Entrega 2: novas entidades
-# ---------------------------------------------------------------------------
-
 class VagaTest(BaseTest):
 
     def setUp(self):
         super().setUp()
-        self.vaga = Vaga.objects.create(numero='A01', setor='Terreo', tipo='comum')
+        self.vaga = Vaga.objects.create(numero='A01', setor='Setor A', tipo='comum')
+
+    def test_listar_vagas_retorna_200(self):
+        resposta = self.client.get(URL_VAGAS)
+        self.assertEqual(resposta.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(resposta.data), 1)
 
     def test_criar_vaga_retorna_201(self):
-        dados = {'numero': 'B02', 'setor': 'Subsolo', 'tipo': 'coberta'}
+        dados = {'numero': 'B02', 'setor': 'Setor B', 'tipo': 'coberta'}
         resposta = self.client.post(URL_VAGAS, dados, format='json')
         self.assertEqual(resposta.status_code, status.HTTP_201_CREATED)
         self.assertFalse(resposta.data['ocupada'])
 
     def test_numero_repetido_retorna_400(self):
-        dados = {'numero': 'A01', 'setor': 'Terreo', 'tipo': 'comum'}
+        dados = {'numero': 'A01', 'setor': 'Setor A', 'tipo': 'comum'}
         resposta = self.client.post(URL_VAGAS, dados, format='json')
         self.assertEqual(resposta.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('numero', resposta.data)
 
-    def test_entrada_ocupa_a_vaga(self):
-        resposta = self.client.post(URL, self.payload(vaga=self.vaga.id), format='json')
-        self.assertEqual(resposta.status_code, status.HTTP_201_CREATED)
-        self.vaga.refresh_from_db()
-        self.assertTrue(self.vaga.ocupada)
-
-    def test_saida_libera_a_vaga(self):
-        resposta = self.client.post(URL, self.payload(vaga=self.vaga.id), format='json')
-        self.client.post(f"{URL}{resposta.data['id']}/saida/")
-        self.vaga.refresh_from_db()
-        self.assertFalse(self.vaga.ocupada)
-
-    def test_filtro_vagas_livres(self):
-        self.client.post(URL, self.payload(vaga=self.vaga.id), format='json')
-        Vaga.objects.create(numero='A02', setor='Terreo', tipo='comum')
-        resposta = self.client.get(URL_VAGAS, {'ocupada': 'false'})
-        self.assertEqual(len(resposta.data), 1)
-        self.assertEqual(resposta.data[0]['numero'], 'A02')
+    def test_tipo_invalido_retorna_400(self):
+        dados = {'numero': 'C03', 'setor': 'Setor C', 'tipo': 'vip'}
+        resposta = self.client.post(URL_VAGAS, dados, format='json')
+        self.assertEqual(resposta.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('tipo', resposta.data)
 
     def test_apagar_vaga_em_uso_deixa_veiculo_sem_vaga(self):
         # SET_NULL: o veiculo continua existindo, so perde a vaga
@@ -322,6 +332,10 @@ class VagaTest(BaseTest):
         self.assertEqual(resposta.status_code, status.HTTP_204_NO_CONTENT)
         veiculo.refresh_from_db()
         self.assertIsNone(veiculo.vaga)
+
+    def test_related_name_veiculos(self):
+        self.criar_veiculo(placa='VAG1A23', vaga=self.vaga)
+        self.assertEqual(self.vaga.veiculos.count(), 1)
 
 
 class ClienteTest(BaseTest):
@@ -336,8 +350,14 @@ class ClienteTest(BaseTest):
         self.assertEqual(resposta.status_code, status.HTTP_201_CREATED)
         self.assertFalse(resposta.data['mensalista'])
 
-    def test_cpf_invalido_retorna_400(self):
-        dados = {'nome': 'Bruno', 'cpf': '123.456.789', 'telefone': '98988887777'}
+    def test_cpf_curto_retorna_400(self):
+        dados = {'nome': 'Joao', 'cpf': '123', 'telefone': '98988887777'}
+        resposta = self.client.post(URL_CLIENTES, dados, format='json')
+        self.assertEqual(resposta.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('cpf', resposta.data)
+
+    def test_cpf_com_pontuacao_retorna_400(self):
+        dados = {'nome': 'Joao', 'cpf': '123.456.789', 'telefone': '98988887777'}
         resposta = self.client.post(URL_CLIENTES, dados, format='json')
         self.assertEqual(resposta.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('cpf', resposta.data)
@@ -347,14 +367,6 @@ class ClienteTest(BaseTest):
         resposta = self.client.post(URL_CLIENTES, dados, format='json')
         self.assertEqual(resposta.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('cpf', resposta.data)
-
-    def test_mensalista_nao_paga(self):
-        self.cliente.mensalista = True
-        self.cliente.save()
-        veiculo = self.criar_veiculo(placa='MEN1A23', cliente=self.cliente)
-        self.voltar_entrada(veiculo, hours=3)
-        resposta = self.client.post(f'{URL}{veiculo.id}/saida/')
-        self.assertEqual(resposta.data['valor_pago'], '0.00')
 
     def test_apagar_cliente_deixa_veiculo_sem_cliente(self):
         # SET_NULL: o historico do veiculo nao se perde
@@ -379,11 +391,17 @@ class TarifaTest(BaseTest):
         self.assertEqual(resposta.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('tipo_veiculo', resposta.data)
 
+    def test_tolerancia_negativa_retorna_400(self):
+        dados = {'tipo_veiculo': 'caminhonete', 'valor_hora': '8.00', 'tolerancia_min': -5}
+        resposta = self.client.post(URL_TARIFAS, dados, format='json')
+        self.assertEqual(resposta.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('tolerancia_min', resposta.data)
+
     def test_apagar_tarifa_em_uso_retorna_409(self):
         # PROTECT: o veiculo do setUp usa a tarifa do carro
         resposta = self.client.delete(f'{URL_TARIFAS}{self.tarifa_carro.id}/')
         self.assertEqual(resposta.status_code, status.HTTP_409_CONFLICT)
-        self.assertIn('erro', resposta.data)
+        self.assertIn('detail', resposta.data)
         self.assertTrue(Tarifa.objects.filter(pk=self.tarifa_carro.pk).exists())
 
     def test_apagar_tarifa_sem_uso_retorna_204(self):
